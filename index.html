@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stream UI Preview</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: radial-gradient(circle at top, #172033 0%, #090c12 60%);
+      color: #f1f5f9;
+      min-height: 100vh;
+    }
+
+    /* Shared Shimmer */
+    .skel-shimmer {
+      background: linear-gradient(90deg, rgba(255,255,255,0.05) 25%, rgba(255,255,255,0.14) 50%, rgba(255,255,255,0.05) 75%);
+      background-size: 220% 100%;
+      animation: shimmer 1.35s infinite;
+      border-radius: 10px;
+    }
+    @keyframes shimmer {
+      0% { background-position: 220% 0; }
+      100% { background-position: -220% 0; }
+    }
+
+    /* Glass Header */
+    header {
+      position: sticky; top: 0; z-index: 40;
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      padding: 14px 24px;
+      background: rgba(13, 18, 30, 0.78);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .logo { font-size: 1.2rem; font-weight: 700; color: #38bdf8; letter-spacing: 0.4px; cursor: pointer; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; flex: 1; justify-content: flex-end; }
+    .search-box { position: relative; display: flex; gap: 8px; min-width: 240px; max-width: 380px; flex: 1; }
+    .search-box input {
+      flex: 1; padding: 9px 14px; border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.06); color: #fff; outline: none;
+    }
+    .search-box input:focus { border-color: rgba(56, 189, 248, 0.65); }
+    .btn {
+      padding: 9px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.08); color: #fff; font-weight: 600; cursor: pointer;
+    }
+    .btn.primary { background: #38bdf8; color: #081018; border: none; }
+
+    /* Search Suggestions Dropdown */
+    .suggestions {
+      position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 60;
+      display: none; flex-direction: column; overflow: hidden;
+      border-radius: 12px;
+      background: rgba(12, 18, 32, 0.96);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+    }
+    .suggestions.open { display: flex; }
+    .sug-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 14px; cursor: pointer; border: none; background: transparent;
+      color: #e2e8f0; text-align: left; font-size: 0.88rem;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+    .sug-item:last-child { border-bottom: none; }
+    .sug-item:hover, .sug-item.active { background: rgba(56, 189, 248, 0.14); color: #fff; }
+    .sug-type {
+      font-size: 0.72rem; padding: 2px 7px; border-radius: 999px;
+      background: rgba(255,255,255,0.08); color: #94a3b8; flex-shrink: 0;
+    }
+    .sug-type.cat { background: rgba(56,189,248,0.18); color: #7dd3fc; }
+
+    /* Header Skeleton */
+    .header-skel { display: none; width: 100%; align-items: center; justify-content: space-between; gap: 12px; }
+    body.is-loading .header-real { display: none; }
+    body.is-loading .header-skel { display: flex; }
+    .skel-logo { width: 140px; height: 28px; }
+    .skel-search { flex: 1; max-width: 380px; height: 36px; }
+    .skel-btn { width: 78px; height: 36px; }
+
+    /* Tags Bar */
+    .tags {
+      display: flex; gap: 8px; overflow-x: auto; padding: 14px 24px 0;
+      max-width: 1400px; margin: 0 auto;
+    }
+    .tag {
+      padding: 6px 14px; border-radius: 999px; font-size: 0.85rem; white-space: nowrap;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09);
+      color: #cbd5e1; cursor: pointer;
+    }
+    .tag.active { background: rgba(56,189,248,0.18); border-color: #38bdf8; color: #7dd3fc; }
+    .skel-tag { width: 92px; height: 30px; border-radius: 999px; flex-shrink: 0; }
+
+    /* Ad Banner Slider */
+    .ad-wrap { max-width: 1400px; margin: 14px auto 0; padding: 0 24px; perspective: 1100px; }
+    .ad-slider {
+      position: relative; overflow: hidden; border-radius: 16px;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(56,189,248,0.28);
+      backdrop-filter: blur(12px);
+      transform-style: preserve-3d;
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    .ad-track { display: flex; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+    .ad-slide {
+      min-width: 100%; display: flex; flex-wrap: wrap; gap: 16px;
+      align-items: center; justify-content: space-between;
+      padding: 18px 22px 26px;
+      background: linear-gradient(115deg, rgba(56,189,248,0.16), rgba(15,23,42,0.9) 55%, rgba(99,102,241,0.16));
+    }
+    .ad-tag {
+      display: inline-block; font-size: 0.72rem; font-weight: 700;
+      padding: 2px 8px; border-radius: 999px;
+      background: rgba(56,189,248,0.2); color: #7dd3fc; margin-bottom: 6px;
+    }
+    .ad-title { font-size: 1.05rem; font-weight: 700; color: #f8fafc; }
+    .ad-sub { font-size: 0.85rem; color: #94a3b8; margin-top: 2px; }
+    .ad-actions { display: flex; gap: 8px; align-items: center; }
+    .ad-dots {
+      position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 6px;
+    }
+    .ad-dot {
+      width: 7px; height: 7px; border-radius: 999px; border: none;
+      background: rgba(255,255,255,0.3); cursor: pointer; transition: width 0.25s ease;
+    }
+    .ad-dot.active { width: 20px; background: #38bdf8; }
+    .ad-skel { height: 104px; border-radius: 16px; width: 100%; }
+
+    /* Edge-to-Edge Hotstar-style Top Player Stage */
+    .watch-wrap { width: 100%; margin: 14px 0 0; display: none; }
+    .watch-wrap.open { display: block; }
+    .watch-box {
+      width: 100%;
+      background: #060911;
+      border-top: 1px solid rgba(56, 189, 248, 0.25);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .watch-stage {
+      position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 70vh;
+      background: linear-gradient(180deg, #0b1324 0%, #05080f 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+      color: #cbd5e1;
+    }
+    .watch-stage iframe, .watch-stage video { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+    .watch-info {
+      max-width: 1400px; margin: 0 auto;
+      display: flex; align-items: center; gap: 14px;
+      padding: 14px 24px;
+      background: rgba(255, 255, 255, 0.02);
+    }
+    .back-arrow {
+      width: 40px; height: 40px; flex-shrink: 0;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.07);
+      color: #f8fafc; font-size: 1.2rem; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .back-arrow:hover {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: #38bdf8;
+    }
+    .watch-title { font-size: 1.15rem; font-weight: 700; }
+    .watch-meta { font-size: 0.85rem; color: #94a3b8; margin-top: 2px; }
+    .watch-skel-stage { width: 100%; height: 100%; border-radius: 0; }
+    .watch-skel-line { height: 16px; width: 240px; margin-bottom: 8px; }
+    .watch-skel-sub { height: 12px; width: 160px; }
+
+    /* Main & Section Headings */
+    main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 64px; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 10px; }
+    .section-title { font-size: 1.05rem; font-weight: 700; color: #f8fafc; }
+    .status-pill { font-size: 0.76rem; color: #94a3b8; }
+    .skel-section-title { width: 180px; height: 22px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 20px;
+    }
+    .card {
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 14px; overflow: hidden; cursor: pointer;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(56,189,248,0.6);
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+    }
+    .card.active {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.5);
+    }
+    .thumb {
+      position: relative; aspect-ratio: 16/9;
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      display: flex; align-items: center; justify-content: center;
+      color: #64748b; font-size: 0.85rem; overflow: hidden;
+    }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .badge {
+      position: absolute; bottom: 8px; right: 8px;
+      padding: 2px 7px; border-radius: 6px; font-size: 0.75rem;
+      background: rgba(0,0,0,0.78); color: #f8fafc;
+    }
+    .card-body { padding: 12px 14px; }
+    .card-title { font-size: 0.94rem; font-weight: 600; margin-bottom: 6px; }
+    .card-meta { font-size: 0.78rem; color: #94a3b8; display: flex; justify-content: space-between; }
+
+    /* Card Skeleton */
+    .skeleton-card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 14px; overflow: hidden;
+    }
+    .skeleton-thumb { width: 100%; aspect-ratio: 16/9; border-radius: 0; }
+    .skeleton-line { height: 14px; width: 82%; margin-bottom: 10px; }
+    .skeleton-meta { height: 11px; width: 48%; }
+
+    /* Bottom Categories Slide-by-Side Row (Drag + Wheel, No Buttons) */
+    .categories-section { margin-top: 38px; }
+    .cat-row {
+      display: flex; gap: 14px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-behavior: smooth;
+      padding-bottom: 6px;
+      scrollbar-width: none;
+      cursor: grab;
+    }
+    .cat-row.dragging {
+      cursor: grabbing;
+      scroll-behavior: auto;
+      user-select: none;
+      scroll-snap-type: none;
+    }
+    .cat-row::-webkit-scrollbar { display: none; }
+    .cat-card {
+      flex: 0 0 185px;
+      scroll-snap-align: start;
+      padding: 16px;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.09);
+      cursor: pointer;
+      transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .cat-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(56,189,248,0.6);
+      background: rgba(56,189,248,0.08);
+    }
+    .cat-card.active {
+      border-color: #38bdf8;
+      background: rgba(56,189,248,0.16);
+    }
+    .cat-name { font-size: 0.96rem; font-weight: 700; color: #f8fafc; }
+    .cat-sub { font-size: 0.78rem; color: #94a3b8; margin-top: 4px; }
+    .cat-skel { flex: 0 0 185px; height: 78px; border-radius: 14px; }
+
+    @media (max-width: 640px) {
+      header { padding: 12px 14px; }
+      .tags, main, .ad-wrap { padding-left: 14px; padding-right: 14px; }
+      .watch-info { padding: 12px 14px; }
+      .cat-card, .cat-skel { flex-basis: 155px; }
+    }
+  </style>
+</head>
+<body class="is-loading">
+  <header>
+    <div class="header-skel">
+      <div class="skel-shimmer skel-logo"></div>
+      <div class="skel-shimmer skel-search"></div>
+      <div class="skel-shimmer skel-btn"></div>
+    </div>
+    <div class="header-real" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;width:100%;">
+      <div class="logo" onclick="closeWatch()">GlassStream UI</div>
+      <div class="controls">
+        <form class="search-box" id="searchForm" autocomplete="off">
+          <input id="searchInput" type="text" placeholder="Filter videos or categories..." />
+          <button class="btn primary" type="submit">Filter</button>
+          <div class="suggestions" id="suggestions" role="listbox" aria-label="Search suggestions"></div>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <div class="tags" id="tagsBar"></div>
+
+  <section class="watch-wrap" id="watchWrap" aria-label="Video player">
+    <div class="watch-box">
+      <div class="watch-stage" id="watchStage">
+        <div>Player iframe slot (UI preview only)</div>
+        <small style="color:#64748b;" id="watchHint">API embed connect chesinappudu ikkada play avthundi</small>
+      </div>
+      <div class="watch-info" id="watchInfo">
+        <button class="back-arrow" id="closeWatchBtn" aria-label="Back to videos" title="Back">&#8592;</button>
+        <div id="watchTextWrap">
+          <div class="watch-title" id="watchTitle">Select a video</div>
+          <div class="watch-meta" id="watchMeta"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ad-wrap" id="adWrap" aria-label="Sponsored banners">
+    <div class="ad-slider" id="adSlider">
+      <div class="ad-track" id="adTrack"></div>
+      <div class="ad-dots" id="adDots"></div>
+    </div>
+  </section>
+
+  <main>
+    <div class="section-head" id="sectionHead">
+      <div class="section-title" id="sectionTitle">Trending & Featured</div>
+      <div class="status-pill" id="statusPill"></div>
+    </div>
+    <div class="grid" id="grid"></div>
+
+    <section class="categories-section" aria-label="Categories">
+      <div class="section-head" id="catHead">
+        <div class="section-title">Categories</div>
+      </div>
+      <div class="cat-row" id="catRow"></div>
+    </section>
+  </main>
+
+  <script>
+    const PROXY_URL = "https://lykkokeaaqncmugtyhzp.supabase.co/functions/v1/videos";
+    const ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx5a2tva2VhYXFuY211Z3R5aHpwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyODAyODEsImV4cCI6MjExMzg1NjI4MX0.2nzXTGAjTNxxIIfPfUFu11xL8OycUAHnv-bK_hWiPe4";
+
+    const TAGS = ["All", "Trending", "HD", "Short Clips", "Collections"];
+    const CATEGORIES = [
+      { name: "All", sub: "Full catalog" },
+      { name: "Trending", sub: "Popular picks" },
+      { name: "HD", sub: "Crisp streams" },
+      { name: "Short Clips", sub: "Quick watches" },
+      { name: "Collections", sub: "Curated sets" },
+      { name: "Cinema", sub: "Wide screen" },
+      { name: "Highlights", sub: "Top moments" },
+      { name: "Originals", sub: "Exclusive UI" }
+    ];
+    const FALLBACK_ITEMS = [
+      { id: 1, title: "Neon Grid Layout Study", tag: "Trending", duration: "12:40", views: "48K", thumb: "", embed: "", stream: "" },
+      { id: 2, title: "Glass Card Hover Motion", tag: "HD", duration: "08:15", views: "21K", thumb: "", embed: "", stream: "" },
+      { id: 3, title: "Responsive Sidebar Draft", tag: "Short Clips", duration: "04:50", views: "12K", thumb: "", embed: "", stream: "" },
+      { id: 4, title: "Dark Modal Shell Concept", tag: "Collections", duration: "19:05", views: "64K", thumb: "", embed: "", stream: "" },
+      { id: 5, title: "Pagination Bar Spacing", tag: "Trending", duration: "10:12", views: "33K", thumb: "", embed: "", stream: "" },
+      { id: 6, title: "Category Chip Scroll UI", tag: "HD", duration: "06:30", views: "17K", thumb: "", embed: "", stream: "" }
+    ];
+
+    const ADS = [
+      { badge: "SPONSORED", title: "Bunny.net CDN Edge Boost", sub: "Fast thumbnail & media delivery with low latency.", cta: "Explore", href: "#ad-bunny" },
+      { badge: "PROMO", title: "Pro Creator Plan — 4K Ready", sub: "Custom player skins, analytics & instant previews.", cta: "Upgrade", href: "#ad-pro" },
+      { badge: "PARTNER", title: "Cloud Storage Vault", sub: "Organize overrides & collections in one place.", cta: "Learn More", href: "#ad-vault" }
+    ];
+
+    let ITEMS = [...FALLBACK_ITEMS];
+    let activeTag = "All", activeVideoId = null, adIndex = 0, isLoading = true, sugActiveIndex = -1, statusText = "";
+    let fetchSeq = 0;
+
+    const tagsBar = document.getElementById("tagsBar");
+    const grid = document.getElementById("grid");
+    const catHead = document.getElementById("catHead");
+    const catRow = document.getElementById("catRow");
+    const watchWrap = document.getElementById("watchWrap");
+    const watchStage = document.getElementById("watchStage");
+    const watchTextWrap = document.getElementById("watchTextWrap");
+    const sectionHead = document.getElementById("sectionHead");
+    const adWrap = document.getElementById("adWrap");
+    const adTrack = document.getElementById("adTrack");
+    const adDots = document.getElementById("adDots");
+    const adSlider = document.getElementById("adSlider");
+    const searchInput = document.getElementById("searchInput");
+    const suggestionsEl = document.getElementById("suggestions");
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function buildSuggestions(rawQuery) {
+      const q = rawQuery.trim().toLowerCase();
+      const catMatches = CATEGORIES
+        .filter(c => !q || c.name.toLowerCase().includes(q) || c.sub.toLowerCase().includes(q))
+        .slice(0, 3)
+        .map(c => ({ kind: "cat", label: c.name, meta: "Category", value: c.name }));
+
+      const videoMatches = ITEMS
+        .filter(v => !q || v.title.toLowerCase().includes(q) || v.tag.toLowerCase().includes(q))
+        .slice(0, 5)
+        .map(v => ({ kind: "video", label: v.title, meta: v.duration, value: v.id }));
+
+      return [...catMatches, ...videoMatches];
+    }
+
+    function renderSuggestions() {
+      const list = buildSuggestions(searchInput.value);
+      sugActiveIndex = -1;
+      if (!list.length) {
+        suggestionsEl.innerHTML = `<div class="sug-item" style="color:#94a3b8;cursor:default;">No matches found</div>`;
+        suggestionsEl.classList.add("open");
+        return;
+      }
+      suggestionsEl.innerHTML = list.map((s, idx) => `
+        <button type="button" class="sug-item" data-idx="${idx}" onclick="selectSuggestion(${idx})">
+          <span>${escapeHtml(s.label)}</span>
+          <span class="sug-type ${s.kind === "cat" ? "cat" : ""}">${escapeHtml(s.meta)}</span>
+        </button>
+      `).join("");
+      suggestionsEl.classList.add("open");
+    }
+
+    function closeSuggestions() {
+      suggestionsEl.classList.remove("open");
+      sugActiveIndex = -1;
+    }
+
+    function selectSuggestion(idx) {
+      const list = buildSuggestions(searchInput.value);
+      const picked = list[idx];
+      if (!picked) return;
+      closeSuggestions();
+      if (picked.kind === "cat") {
+        searchInput.value = "";
+        setTag(picked.value, true);
+      } else {
+        searchInput.value = picked.label;
+        openWatch(picked.value);
+      }
+    }
+
+    function renderTags() {
+      if (isLoading) {
+        tagsBar.innerHTML = Array(5).fill('<div class="skel-shimmer skel-tag"></div>').join("");
+        return;
+      }
+      tagsBar.innerHTML = TAGS.map(t =>
+        `<button class="tag ${t === activeTag ? "active" : ""}" onclick="setTag('${t}')">${escapeHtml(t)}</button>`
+      ).join("");
+    }
+
+    function setTag(tag, shouldScroll = false) {
+      activeTag = TAGS.includes(tag) ? tag : "All";
+      loadWithSkeleton();
+      if (shouldScroll) window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function renderCategories() {
+      if (isLoading) {
+        catHead.innerHTML = `<div class="skel-shimmer skel-section-title" style="width:130px;"></div>`;
+        catRow.innerHTML = Array(6).fill('<div class="skel-shimmer cat-skel"></div>').join("");
+        return;
+      }
+      catHead.innerHTML = `<div class="section-title">Categories</div>`;
+      catRow.innerHTML = CATEGORIES.map(c => `
+        <div class="cat-card ${c.name === activeTag ? "active" : ""}" onclick="setTag('${c.name}', true)">
+          <div class="cat-name">${escapeHtml(c.name)}</div>
+          <div class="cat-sub">${escapeHtml(c.sub)}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderAds() {
+      if (isLoading) {
+        adTrack.innerHTML = `<div class="ad-slide" style="padding:0;background:none;"><div class="skel-shimmer ad-skel"></div></div>`;
+        adDots.innerHTML = "";
+        adTrack.style.transform = "translateX(0%)";
+        return;
+      }
+      adTrack.innerHTML = ADS.map(a => `
+        <div class="ad-slide">
+          <div>
+            <span class="ad-tag">${escapeHtml(a.badge)}</span>
+            <div class="ad-title">${escapeHtml(a.title)}</div>
+            <div class="ad-sub">${escapeHtml(a.sub)}</div>
+          </div>
+          <div class="ad-actions">
+            <a class="btn primary" href="${escapeHtml(a.href)}" style="text-decoration:none;">${escapeHtml(a.cta)}</a>
+          </div>
+        </div>
+      `).join("");
+      adDots.innerHTML = ADS.map((_, i) =>
+        `<button class="ad-dot ${i === adIndex ? "active" : ""}" onclick="goAd(${i})" aria-label="Ad ${i + 1}"></button>`
+      ).join("");
+      adTrack.style.transform = `translateX(-${adIndex * 100}%)`;
+    }
+    function goAd(i) { adIndex = (i + ADS.length) % ADS.length; renderAds(); }
+
+    function renderWatchSkeleton() {
+      watchStage.innerHTML = `<div class="skel-shimmer watch-skel-stage"></div>`;
+      watchTextWrap.innerHTML = `
+        <div class="skel-shimmer watch-skel-line"></div>
+        <div class="skel-shimmer watch-skel-sub"></div>
+      `;
+    }
+
+    function renderGrid() {
+      if (isLoading) {
+        sectionHead.innerHTML = `<div class="skel-shimmer skel-section-title"></div>`;
+        grid.innerHTML = Array(6).fill(`
+          <div class="skeleton-card">
+            <div class="skel-shimmer skeleton-thumb"></div>
+            <div class="card-body">
+              <div class="skel-shimmer skeleton-line"></div>
+              <div class="skel-shimmer skeleton-meta"></div>
+            </div>
+          </div>
+        `).join("");
+        return;
+      }
+
+      sectionHead.innerHTML = `
+        <div class="section-title" id="sectionTitle">
+          ${activeVideoId !== null ? "Up Next & More Videos" : "Trending & Featured"}
+        </div>
+        <div class="status-pill" id="statusPill">${escapeHtml(statusText)}</div>
+      `;
+
+      const q = searchInput.value.trim().toLowerCase();
+      const pool = ITEMS.filter(i =>
+        (activeTag === "All" || String(i.tag).toLowerCase() === activeTag.toLowerCase()) &&
+        (!q || String(i.title).toLowerCase().includes(q) || String(i.tag).toLowerCase().includes(q))
+      );
+
+      const list = activeVideoId !== null
+        ? pool.filter(i => i.id !== activeVideoId)
+        : pool;
+
+      grid.innerHTML = list.map(i => `
+        <article class="card ${i.id === activeVideoId ? "active" : ""}" onclick="openWatch(${i.id})">
+          <div class="thumb">
+            ${i.thumb
+              ? `<img src="${escapeHtml(i.thumb)}" alt="${escapeHtml(i.title)}" loading="lazy" onerror="this.remove();" />`
+              : `<span>16:9 Thumbnail Slot</span>`}
+            <span class="badge">${escapeHtml(i.duration)}</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">${escapeHtml(i.title)}</div>
+            <div class="card-meta"><span>${escapeHtml(i.tag)}</span><span>${escapeHtml(i.views)}</span></div>
+          </div>
+        </article>
+      `).join("") || '<p style="color:#94a3b8;">Vere videos levu.</p>';
+    }
+
+    async function fetchLiveVideos() {
+      const q = searchInput.value.trim();
+      const tag = activeTag === "All" ? "" : activeTag;
+      const query = [q, tag].filter(Boolean).join(" ");
+      const url = `${PROXY_URL}?page=1&q=${encodeURIComponent(query)}`;
+
+      const res = await fetch(url, {
+        headers: {
+          apikey: ANON_KEY,
+          Authorization: `Bearer ${ANON_KEY}`
+        }
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const rawList = Array.isArray(data) ? data : (data.videos || data.items || data.data || data.results || []);
+      if (!Array.isArray(rawList) || !rawList.length) return null;
+
+      return rawList.map((v, idx) => ({
+        id: v.id ?? idx + 1,
+        title: v.title || v.name || "Untitled",
+        tag: v.category || v.tag || activeTag || "HD",
+        duration: v.duration || "00:00",
+        views: v.views || "0",
+        thumb: v.thumbnail || v.poster || v.thumb || v.image || "",
+        embed: v.embed_url || v.embed || v.iframe || "",
+        stream: v.video_url || v.stream_url || v.url || ""
+      }));
+    }
+
+    async function loadWithSkeleton() {
+      const seq = ++fetchSeq;
+      isLoading = true;
+      document.body.classList.add("is-loading");
+      renderTags();
+      if (activeVideoId === null) {
+        adWrap.style.display = "block";
+        renderAds();
+      } else {
+        renderWatchSkeleton();
+      }
+      renderGrid();
+      renderCategories();
+
+      try {
+        const live = await fetchLiveVideos();
+        if (seq !== fetchSeq) return;
+        if (live) {
+          ITEMS = live;
+          statusText = "Live API";
+        } else {
+          ITEMS = [...FALLBACK_ITEMS];
+          statusText = "Preview fallback";
+        }
+      } catch (err) {
+        if (seq !== fetchSeq) return;
+        console.warn("Proxy fetch fallback:", err);
+        ITEMS = [...FALLBACK_ITEMS];
+        statusText = `Fallback (${err.message || "offline"})`;
+      }
+
+      isLoading = false;
+      document.body.classList.remove("is-loading");
+      renderTags();
+      if (activeVideoId !== null) {
+        const item = ITEMS.find(v => v.id === activeVideoId);
+        if (item) fillWatchContent(item);
+      } else {
+        renderAds();
+      }
+      renderGrid();
+      renderCategories();
+    }
+
+    function fillWatchContent(item) {
+      watchTextWrap.innerHTML = `
+        <div class="watch-title" id="watchTitle">${escapeHtml(item.title)}</div>
+        <div class="watch-meta" id="watchMeta">${escapeHtml(item.tag)} • ${escapeHtml(item.duration)} • ${escapeHtml(item.views)} views</div>
+      `;
+      if (item.embed) {
+        watchStage.innerHTML = `<iframe src="${escapeHtml(item.embed)}" allowfullscreen></iframe>`;
+      } else if (item.stream) {
+        watchStage.innerHTML = `<video src="${escapeHtml(item.stream)}" controls autoplay playsinline></video>`;
+      } else {
+        watchStage.innerHTML = `
+          <div>Player iframe slot (UI preview only)</div>
+          <small style="color:#64748b;">Now playing: ${escapeHtml(item.title)}</small>
+        `;
+      }
+    }
+
+    function openWatch(id) {
+      const item = ITEMS.find(v => v.id === id);
+      if (!item) return;
+      activeVideoId = id;
+      watchWrap.classList.add("open");
+      adWrap.style.display = "none";
+      fillWatchContent(item);
+      renderGrid();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function closeWatch() {
+      activeVideoId = null;
+      watchWrap.classList.remove("open");
+      adWrap.style.display = "block";
+      renderAds();
+      renderGrid();
+    }
+
+    // Categories mouse click-and-drag + wheel horizontal scroll
+    let isCatDragging = false, catStartX = 0, catStartScroll = 0, catMoved = false;
+
+    catRow.addEventListener("mousedown", e => {
+      if (e.button !== 0 || isLoading) return;
+      isCatDragging = true;
+      catMoved = false;
+      catRow.classList.add("dragging");
+      catStartX = e.pageX - catRow.offsetLeft;
+      catStartScroll = catRow.scrollLeft;
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (!isCatDragging) return;
+      isCatDragging = false;
+      catRow.classList.remove("dragging");
+      setTimeout(() => { catMoved = false; }, 0);
+    });
+
+    catRow.addEventListener("mousemove", e => {
+      if (!isCatDragging) return;
+      e.preventDefault();
+      const x = e.pageX - catRow.offsetLeft;
+      const walk = (x - catStartX) * 1.4;
+      if (Math.abs(walk) > 6) catMoved = true;
+      catRow.scrollLeft = catStartScroll - walk;
+    });
+
+    catRow.addEventListener("click", e => {
+      if (catMoved) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+
+    catRow.addEventListener("wheel", e => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        catRow.scrollLeft += e.deltaY;
+      }
+    }, { passive: false });
+
+    let adTimer = setInterval(() => {
+      if (!isLoading && activeVideoId === null) goAd(adIndex + 1);
+    }, 4200);
+
+    adSlider.addEventListener("mouseenter", () => clearInterval(adTimer));
+    adSlider.addEventListener("mouseleave", () => {
+      adSlider.style.transform = "rotateX(0deg) rotateY(0deg)";
+      adTimer = setInterval(() => {
+        if (!isLoading && activeVideoId === null) goAd(adIndex + 1);
+      }, 4200);
+    });
+    adSlider.addEventListener("mousemove", e => {
+      if (isLoading) return;
+      const r = adSlider.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5;
+      const y = (e.clientY - r.top) / r.height - 0.5;
+      adSlider.style.transform = `rotateX(${(-y * 5).toFixed(2)}deg) rotateY(${(x * 6).toFixed(2)}deg)`;
+    });
+
+    searchInput.addEventListener("focus", renderSuggestions);
+    searchInput.addEventListener("input", renderSuggestions);
+    searchInput.addEventListener("keydown", e => {
+      const items = [...suggestionsEl.querySelectorAll(".sug-item[data-idx]")];
+      if (!suggestionsEl.classList.contains("open") || !items.length) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        sugActiveIndex = (sugActiveIndex + 1) % items.length;
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        sugActiveIndex = (sugActiveIndex - 1 + items.length) % items.length;
+      } else if (e.key === "Enter" && sugActiveIndex >= 0) {
+        e.preventDefault();
+        selectSuggestion(sugActiveIndex);
+        return;
+      } else if (e.key === "Escape") {
+        closeSuggestions();
+        return;
+      }
+      items.forEach((el, i) => el.classList.toggle("active", i === sugActiveIndex));
+    });
+
+    document.addEventListener("click", e => {
+      if (!document.getElementById("searchForm").contains(e.target)) {
+        closeSuggestions();
+      }
+    });
+
+    document.getElementById("closeWatchBtn").onclick = closeWatch;
+    document.getElementById("searchForm").onsubmit = e => {
+      e.preventDefault();
+      closeSuggestions();
+      loadWithSkeleton();
+    };
+
+    loadWithSkeleton();
+  </script>
+</body>
+</html>
